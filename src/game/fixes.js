@@ -67,7 +67,9 @@ function installCommands(classes) {
   CP.prototype.doCommand = function (com) {
     const D = classes.gameDriver, C = classes.Console;
     const name = com && com.name;
-    const args = ((com && com.args) || []).filter((a) => a !== '' && a !== undefined);
+    // arguments split on any run of whitespace (the original parser keeps empty ones)
+    const args = ((com && com.args) || []).join(' ').split(/[\s\u00a0]+/).filter(Boolean);
+    if (import.meta.env && import.meta.env.DEV) console.debug('[cmd]', JSON.stringify(name), JSON.stringify(com && com.args));
     const server = C.levelNowServer;
     if (name === 'cat') {
       cat(this.console, server, args);
@@ -113,6 +115,19 @@ function installCommands(classes) {
   };
 }
 
-export function installFixes(classes) {
+// The task journal (clip 1720, `_root.ii`) starts sound 1696 on frame 2, when it opens, and
+// again on frame 31, when it closes. The sound on opening is removed (on request); closing
+// keeps it.
+const JOURNAL = '1720';
+const JOURNAL_SOUND = 1696;
+function muteJournalOpening(movie) {
+  const def = movie.chars[JOURNAL];
+  const frame = def && def.frames && def.frames[1];
+  if (!frame) return;
+  def.frames[1] = frame.filter((op) => !(op[0] === 's' && op[1] === JOURNAL_SOUND));
+}
+
+export function installFixes(classes, player) {
   installCommands(classes);
+  if (player && player.movie) muteJournalOpening(player.movie);
 }

@@ -56,7 +56,7 @@ export function installGame(player) {
     return;
   }
   Object.assign(avm.builtins, classes);
-  installFixes(classes);
+  installFixes(classes, player);
   installEscape(player);
   installSave(player, classes);
   globalThis.__game = { player, classes, avm };
