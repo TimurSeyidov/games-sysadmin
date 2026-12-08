@@ -1,0 +1,22 @@
+html, body { margin: 0; height: 100%; background: #1d1a16; overflow: hidden; }
+body { display: flex; align-items: center; justify-content: center; }
+#stage { display: block; background: #fff; touch-action: none; outline: none; }
+#loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: #d8cfc0; font: 15px/1.4 Arial, sans-serif; gap: 12px; }
+#loader .track { width: 260px; height: 6px; background: #3a342c; border-radius: 3px; overflow: hidden; }
+#bar { width: 0; height: 100%; background: #c9a861; transition: width .15s; }
+
+#menu { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; background: rgba(20, 17, 14, .92); font: 15px/1.4 Arial, sans-serif; color: #d8cfc0; }
+#menu .title { font-size: 22px; margin-bottom: 10px; color: #e9dfcd; }
+#menu button { min-width: 280px; padding: 11px 22px; font: inherit; color: #eef6f8; cursor: pointer;
+  background: linear-gradient(#5d8796, #2f5563); border: 2px solid #c9b47a; border-radius: 6px; }
+#menu button:hover { background: linear-gradient(#6d9aab, #386574); }
+#menu button.new { background: transparent; border-color: #6b5f4c; color: #cfc4b2; }
+#menu .info { display: block; font-size: 12px; opacity: .8; }
+
+#mb { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
+#loader .credit, #menu .credit { position: absolute; bottom: 14px; font-size: 11px; opacity: .45; }
+/* shown by main.js only when the stage leaves a free strip at the bottom of the window */
+#credit { position: fixed; right: 8px; bottom: 3px; display: none; font: 10px/1.2 Arial, sans-serif; color: #d8cfc0;
+  opacity: .35; pointer-events: none; user-select: none; }

@@ -1,0 +1,16 @@
+# dependencies and build output
+node_modules/
+dist/
+
+# FFDec export of the original SWF (~1.6 GB) and the packer's WebP cache: rebuilt locally
+_extract/
+
+# the original game itself is not part of the repository
+*.swf
+
+# misc
+tools/__pycache__/
+*.pyc
+.DS_Store
+.vite/
+*.log
