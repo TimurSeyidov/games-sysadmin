@@ -1,0 +1,9 @@
+// Cloudflare Workers: the game is served as static assets from dist/ (npm run build).
+// "name" must match the Worker's name in the Cloudflare dashboard.
+{
+  "name": "game-sysadmin",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
