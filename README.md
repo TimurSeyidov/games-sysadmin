@@ -6,6 +6,8 @@ ActionScript 2, переведённый в JS. Flash и Ruffle не нужны.
 
 Оригинальная игра © 2009 интернет-лаборатория «Ксан» для HP и Intel.
 
+**Играть:** https://sysadmin.games.jlabs.work
+
 ## Запуск
 
 ```sh
