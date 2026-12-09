@@ -10,6 +10,9 @@
 //   ?ending      the final screen (root frame 58), from the last checkpoint of day 3
 //   ?blackout=1  the lights-out scene of day 1's evening: servers on fire, the HP "angel"
 //   ?blackout=2  the lights-out scene of day 3: old servers swapped for HP blades
+//   ?lights      day 3, just before the lights go off: the network schema asks for the workers'
+//                addresses (schema frame 11); then the second cable game, the secretary's
+//                address, and the lights go off
 //   ?task=list   prints the available checkpoints in the console
 //   ?nocache     drops the cached asset files first (they are downloaded again); works
 //                without ?debug too (main.js)
@@ -50,6 +53,25 @@ export function debugStart(search) {
         sch.$visible = false;
       }
       player.root.gotoAndStop(58);
+    } };
+  }
+  if (q.has('lights')) {
+    // from the day 3 checkpoint (root frame 50, schema frame 10), done what the game does once
+    // the first cable game is over (_global.zzz8, script of sprite 1139) and the designers have
+    // finished talking (their clip's "off" label)
+    const from = byFrame(50);
+    console.info('debug start: lights, from', from.frame);
+    return { ...from, then: (player) => {
+      let tries = 0;
+      const go = () => {
+        const g = player.avm.global;
+        const s10 = g.schFinn && g.schFinn.schema10;
+        if (!s10 || !s10.turkmeny) { if (++tries < 50) setTimeout(go, 100); return; }
+        g.zzz8 = true;
+        s10.turkmeny.gotoAndPlay('off');
+        s10.gotoAndStop(11);
+      };
+      setTimeout(go, 300);
     } };
   }
   const blackout = q.get('blackout');

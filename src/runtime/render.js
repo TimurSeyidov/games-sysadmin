@@ -12,6 +12,40 @@ const HAS_CTX_FILTER = (() => {
   } catch (e) { return false; }
 })();
 
+// Colour-matrix filters as SVG <feColorMatrix> referenced from ctx.filter: drawn by the GPU, so a
+// filtered layer is not read back pixel by pixel every frame (getImageData on a GPU canvas stalls
+// the pipeline; with a full-screen layer, such as the darkened office of the lights-out scene,
+// that is tens of milliseconds a frame). One <filter> per distinct matrix, made on first use.
+const cmFilters = new Map();
+let cmSvg = null;
+function cmFilterUrl(M) {
+  const key = M.join(',');
+  let id = cmFilters.get(key);
+  if (id) return `url(#${id})`;
+  if (!cmSvg) {
+    const NS = 'http://www.w3.org/2000/svg';
+    cmSvg = document.createElementNS(NS, 'svg');
+    cmSvg.setAttribute('width', '0');
+    cmSvg.setAttribute('height', '0');
+    cmSvg.setAttribute('aria-hidden', 'true');
+    cmSvg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+    document.body.appendChild(cmSvg);
+  }
+  id = 'swf-cm-' + cmFilters.size;
+  const NS = 'http://www.w3.org/2000/svg';
+  const f = document.createElementNS(NS, 'filter');
+  f.setAttribute('id', id);
+  f.setAttribute('color-interpolation-filters', 'sRGB');
+  const fm = document.createElementNS(NS, 'feColorMatrix');
+  fm.setAttribute('type', 'matrix');
+  // Flash offsets are 0..255, SVG ones 0..1
+  fm.setAttribute('values', M.slice(0, 20).map((v, i) => (i % 5 === 4 ? v / 255 : v)).join(' '));
+  f.appendChild(fm);
+  cmSvg.appendChild(f);
+  cmFilters.set(key, id);
+  return `url(#${id})`;
+}
+
 export class Renderer {
   constructor(player, canvas) {
     this.player = player;
@@ -24,6 +58,7 @@ export class Renderer {
     this.frameNo = 0;
     // ctx.filter (brightness) draws a plain darkening/brightening without a tinted copy
     this.hasFilter = typeof this.ctx.filter === 'string';
+    this.gpuColorMatrix = true; // colour-matrix filters through SVG feColorMatrix (see cmFilterUrl)
     this.scale = 1;
   }
 
@@ -205,6 +240,16 @@ export class Renderer {
         for (let k = 0; k < times; k++) octx.drawImage(cur, -10000, 0);
         octx.shadowColor = 'transparent';
         if (!f.ko) octx.drawImage(cur, 0, 0);
+        if (cur !== layer) this.$release(cur);
+        cur = out;
+      } else if (f.t === 'cmatrix' && f.m && f.m.length >= 20 && HAS_CTX_FILTER && this.gpuColorMatrix &&
+          f.m[15] === 0 && f.m[16] === 0 && f.m[17] === 0 && f.m[18] === 1 && f.m[19] === 0) {
+        // alpha untouched (so transparent pixels stay transparent): the GPU path
+        const out = this.$layer();
+        const octx = out.getContext('2d');
+        octx.filter = cmFilterUrl(f.m);
+        octx.drawImage(cur, 0, 0);
+        octx.filter = 'none';
         if (cur !== layer) this.$release(cur);
         cur = out;
       } else if (f.t === 'cmatrix' && f.m && f.m.length >= 20) {

@@ -1,5 +1,6 @@
 import { installEnding } from './ending.js';
 import { installSoundPref } from './sound-pref.js';
+import { installSchemaIps } from './schema-ips.js';
 // Additions and small fixes on top of the original console logic.
 import { readFile, resolve } from './fs.js';
 
@@ -245,5 +246,5 @@ export function installFixes(classes, player) {
   if (player) installClearKeys(player, classes);
   if (player && player.movie) muteJournalOpening(player.movie);
   if (player && player.hitByBounds) player.hitByBounds.add(CLOSE_LABEL);
-  if (player && player.hooks) { keepGirlBadges(player); skipPreloader(player); }
+  if (player && player.hooks) { keepGirlBadges(player); skipPreloader(player); installSchemaIps(player); }
 }
