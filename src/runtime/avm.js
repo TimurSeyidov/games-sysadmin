@@ -142,9 +142,10 @@ export class AVM {
       get _level0() { return player.root.$self; },
       trace: (...a) => console.log('[trace]', ...a),
       random: (n) => Math.floor(Math.random() * (+n || 0)),
-      chr: (n) => String.fromCharCode(+n || 0),
+      // Flash: chr(0) is "", which the console relies on to drop Shift/Ctrl presses
+      chr: (n) => (+n ? String.fromCharCode(+n) : ""),
       ord: (s) => String(s).charCodeAt(0) || 0,
-      mbchr: (n) => String.fromCharCode(+n || 0),
+      mbchr: (n) => (+n ? String.fromCharCode(+n) : ""),
       int: (v) => { const n = Number(v); return isFinite(n) ? Math.trunc(n) : 0; },
       length: (s) => String(s).length,
       substring: (s, i, n) => String(s).substr((+i || 1) - 1, n),

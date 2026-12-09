@@ -19,6 +19,17 @@ const MAN_CAT = [
   '       Output the contents of both files, one after the other.',
 ].join('\r');
 
+const MAN_CLEAR = [
+  'NAME',
+  'clear - clear the terminal screen',
+  '',
+  'SYNOPSIS',
+  'clear',
+  '',
+  'DESCRIPTION',
+  'clear clears your screen if this is possible. Ctrl+C and Ctrl+L do the same here.',
+].join('\r');
+
 const out = (s) => String(s).replace(/\n/g, '\r');
 
 // one argument string may be a file name with spaces, or several files
@@ -80,6 +91,14 @@ function installCommands(classes) {
       this.console.setSystemAnswerMan(MAN_CAT);
       return;
     }
+    if (name === 'clear') {
+      this.console.clearScreen();
+      return;
+    }
+    if (name === 'man' && args[0] === 'clear') {
+      this.console.setSystemAnswerMan(MAN_CLEAR);
+      return;
+    }
     // grep: the original answers only on the own computer during task 4 and prints nothing
     // anywhere else. Here it always searches the files of the current machine; finding
     // kotenok_mur in /home/admin/pass.txt completes task 4 exactly as the original does
@@ -95,18 +114,41 @@ function installCommands(classes) {
     return orig.call(this, com);
   };
 
-  // Tab on an empty line lists the commands: add cat to the count and to the list
+  // clear: drop every line of the console and start again with a prompt at the top
   const Con = classes.Console;
+  Con.prototype.clearScreen = function () {
+    const parent = this.parent && this.parent.$raw;
+    const sel = this.selection && this.selection.$raw;
+    if (parent) for (const c of [...parent.$children]) if (c !== sel) parent.$removeChild(c);
+    this.letterArray = [];
+    this.nowAns = undefined;
+    this.parent._y = 0;
+    this.nowY = this.baseY - 15; // closeRow moves down one line before writing the prompt
+    this.closeRow();
+  };
+
+  // The original scrolls the console after a new prompt only when the text is taller than the
+  // screen. After a short man page it bottom-aligns the text and then puts the prompt one line
+  // lower, below the visible area, so the next input is typed blind. Keep the prompt in view.
+  const origCloseRow = Con.prototype.closeRow;
+  Con.prototype.closeRow = function () {
+    const r = origCloseRow.apply(this, arguments);
+    const bottom = this._bounds.height - 5;
+    if (this.parent._y + this.parent._height > bottom) this.parent._y = bottom - this.parent._height;
+    return r;
+  };
+
+  // Tab on an empty line lists the commands: add cat and clear to the count and to the list
   const origReq = Con.prototype.createRequest;
   Con.prototype.createRequest = function (req) {
-    if (typeof req === 'string') req = req.replace(/Display all (\d+) possibilities/, (_, n) => `Display all ${+n + 1} possibilities`);
+    if (typeof req === 'string') req = req.replace(/Display all (\d+) possibilities/, (_, n) => `Display all ${+n + 2} possibilities`);
     return origReq.call(this, req);
   };
   const origAns = Con.prototype.setSystemAnswer;
   Con.prototype.setSystemAnswer = function (str) {
     if (typeof str === 'string' && str.startsWith('ssh            man')) {
       const names = str.split(/\s+/).filter(Boolean);
-      names.push('cat');
+      names.push('cat', 'clear');
       const rows = [];
       for (let i = 0; i < names.length; i += 3) rows.push(names.slice(i, i + 3).map((n) => n.padEnd(15)).join('').trimEnd());
       str = rows.join('\r');
@@ -127,7 +169,20 @@ function muteJournalOpening(movie) {
   def.frames[1] = frame.filter((op) => !(op[0] === 's' && op[1] === JOURNAL_SOUND));
 }
 
+// Ctrl+C / Ctrl+L clear the console. The player passes no key with Ctrl to the game (so that
+// browser shortcuts keep working), so these are caught here, only while the console takes input.
+function installClearKeys(player, classes) {
+  window.addEventListener('keydown', (e) => {
+    if (!e.ctrlKey || e.metaKey || e.altKey || (e.code !== 'KeyC' && e.code !== 'KeyL')) return;
+    const con = player.root && player.root.MainConsole;
+    if (!con || typeof con.clearScreen !== 'function' || player.avm.global.consEnabled === false) return;
+    e.preventDefault();
+    con.clearScreen();
+  }, { capture: true });
+}
+
 export function installFixes(classes, player) {
   installCommands(classes);
+  if (player) installClearKeys(player, classes);
   if (player && player.movie) muteJournalOpening(player.movie);
 }

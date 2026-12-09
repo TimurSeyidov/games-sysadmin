@@ -1,5 +1,6 @@
 import { Player } from './runtime/player.js';
-import { clearCache } from './runtime/assets.js';
+import { clearCache, net } from './runtime/assets.js';
+import { BootLog, kernelBanner, size } from './boot.js';
 import scripts from './generated/scripts.js';
 import { installGame, continueFrom, loadSave, clearSave, describeSave } from './game/index.js';
 import { debugStart } from './game/debug.js';
@@ -7,9 +8,7 @@ import './style.css';
 
 const canvas = document.getElementById('stage');
 const loader = document.getElementById('loader');
-const bar = document.getElementById('bar');
 const menu = document.getElementById('menu');
-const mb = document.getElementById('mb');
 const credit = document.getElementById('credit');
 
 function fit() {
@@ -48,28 +47,68 @@ function askContinue(save) {
   });
 }
 
-const MB = (n) => (n / 1048576).toFixed(1).replace('.', ',');
-const N = (n) => n.toLocaleString('ru-RU');
+// ---- loading screen: a Linux boot log -----------------------------------------------------
+const boot = new BootLog(loader);
+kernelBanner(boot);
+let files = 0;
+net.onFile = (url, bytes, cached) => {
+  files++;
+  const path = url.replace(player.base, '').replace(/^\.?\//, '');
+  boot.kernel(`fetch: ${path} ${size(bytes)}${cached ? ' (cache)' : ''}`);
+};
+let stage = '';
+let stageT = performance.now();
+const took = () => ((performance.now() - stageT) / 1000).toFixed(2) + 's';
 function progress(p, info) {
-  bar.style.width = Math.round(p * 100) + '%';
   if (!info) return;
-  const { stage, net, done, total } = info;
-  const fromCache = net.cached ? ` (из кэша ${MB(net.cached)} МБ)` : '';
-  if (stage === 'download') mb.textContent = `Скачивание: ${MB(net.loaded)} из ${MB(net.total)} МБ${fromCache}`;
-  else if (stage === 'shapes') mb.textContent = `Подготовка графики: ${N(done)} из ${N(total)}`;
-  else if (stage === 'video') mb.textContent = `Кадры видео: ${N(done)} из ${N(total)}`;
+  const { net: n, done, total } = info;
+  if (info.stage !== stage) {
+    // close the previous stage, with the time it took
+    if (stage === 'download') {
+      boot.progress('', null);
+      boot.ok(`Reached target Game Assets (${files} files, ${size(n.total)}${n.cached ? ', ' + size(n.cached) + ' from cache' : ''}, ${took()}).`);
+    } else if (stage === 'shapes') boot.done('shapes', `Started Vector Graphics Renderer (${took()}).`);
+    else if (stage === 'video') boot.done('video', `Started Video Frame Decoder (${took()}).`);
+    if (stage) console.info('[boot]', stage, took());
+    stage = info.stage;
+    stageT = performance.now();
+    if (stage === 'download') boot.ok('Started Asset Download Service (wget).');
+  }
+  if (stage === 'download') boot.progress('sysadmin-assets', n.loaded, n.total);
+  else if (stage === 'shapes') boot.job('shapes', `A start job is running for Vector Graphics (${done} of ${total} shapes)`);
+  else if (stage === 'video') boot.job('video', `A start job is running for Video Frames (${done} of ${total})`);
 }
+
+async function login() {
+  boot.ok('Reached target Multi-User System.');
+  boot.text(' ');
+  boot.text('ОАО "Мосглавсветстройрыбэнерго" GNU/Linux tty1', 'white');
+  boot.text(' ');
+  await boot.drained();
+  const last = loader.querySelector('.log').lastElementChild;
+  const prompt = document.createElement('div');
+  prompt.innerHTML = 'mosglav-srv01 login: <span class="cursor"></span>';
+  last.after(prompt);
+  await new Promise((r) => setTimeout(r, 700));
+  boot.stop();
+}
+
 const query = new URLSearchParams(location.search);
 (query.has('nocache') ? clearCache() : Promise.resolve()).then(() => player.load(progress)).then(async () => {
+  await login();
   loader.style.display = 'none';
   const jump = debugStart(location.search);
   const save = jump ? null : loadSave();
   const from = jump || (save ? await askContinue(save) : null);
   player.start();
+  document.body.classList.add('playing');
   if (from) continueFrom(player, from);
   canvas.focus();
 }).catch((e) => {
-  loader.textContent = 'Ошибка загрузки: ' + e.message;
   console.error(e);
+  boot.progress('', null);
+  for (const id of ['shapes', 'video']) if (boot.jobs.has(id)) boot.done(id, 'Failed to start ' + (id === 'shapes' ? 'Vector Graphics Renderer.' : 'Video Frame Decoder.'), true);
+  if (stage === 'download' || !stage) boot.fail('Failed to start Asset Download Service.');
+  boot.$push([['panic', 'Kernel panic - not syncing: ' + e.message]]);
 });
 globalThis.__player = player;

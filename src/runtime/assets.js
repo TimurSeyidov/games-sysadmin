@@ -1,3 +1,4 @@
+import { compile, draw as drawVector } from './vector.js';
 // Asset loading and caching: shape SVGs (rasterized per scale bucket), fonts, video frames.
 const MAX_RASTER = 4096;
 
@@ -10,7 +11,8 @@ function makeCanvas(w, h) {
 
 // Bytes loaded so far, for the loading screen. `total` comes from movie.bytes (written by
 // tools/pack.py) plus the size of movie.json.z itself; `cached` = bytes taken from the cache.
-export const net = { loaded: 0, total: 0, cached: 0, onChange: null };
+// onFile(url, bytes, fromCache) is called once per finished file (the boot log of the loader).
+export const net = { loaded: 0, total: 0, cached: 0, onChange: null, onFile: null };
 
 // Downloaded files are kept in the Cache Storage of the browser, under the asset version
 // (movie.version, a hash written by tools/pack.py): the next visit reads them from disk, and
@@ -45,11 +47,13 @@ export async function fetchBytes(url, { cacheable = true } = {}) {
         net.loaded += ab.byteLength;
         net.cached += ab.byteLength;
         if (net.onChange) net.onChange();
+        if (net.onFile) net.onFile(url, ab.byteLength, true);
         return ab;
       }
     } catch (e) { /* fall through to the network */ }
   }
   const ab = await download(url, cacheable ? undefined : 'no-cache');
+  if (net.onFile) net.onFile(url, ab.byteLength, false);
   if (key) cache.put(key, new Response(ab.slice(0))).catch(() => {});
   return ab;
 }
@@ -94,6 +98,8 @@ export class Assets {
     this.rasters = new Map(); // `${id}@${bucket}` -> canvas
     this.hitMasks = new Map(); // id -> {w,h,data,scale}
     this.videoFrames = new Map();
+    this.bitmaps = new Map(); // images.bin index -> Promise<ImageBitmap>
+    this.decodedBitmaps = new Map(); // images.bin index -> ImageBitmap
     this.fontFamilies = new Map();
     this.measureCtx = makeCanvas(1, 1).getContext('2d');
     this.rasterBudget = 0;
@@ -166,10 +172,36 @@ export class Assets {
   // ---- shapes ----------------------------------------------------------------------------
   shapeDef(id) { return this.movie.chars[id]; }
 
+  // ---- shapes drawn without SVG (see vector.js) -----------------------------------------------
+  // the bitmaps of pattern fills: decoded by createImageBitmap, off the main thread
+  bitmap(i) {
+    let p = this.bitmaps.get(i);
+    if (!p) {
+      const [off, len] = this.packImages[i];
+      p = createImageBitmap(new Blob([this.imageBin.subarray(off, off + len)], { type: 'image/webp' }));
+      this.bitmaps.set(i, p);
+      p.then((bmp) => this.decodedBitmaps.set(i, bmp));
+    }
+    return p;
+  }
+
   loadShape(id) {
     if (this.images.has(id)) return Promise.resolve(this.images.get(id));
     if (this.loading.has(id)) return this.loading.get(id);
     const def = this.shapeDef(id);
+    const plan = def && def.pk && this.pack[id] ? compile(this.pack[id], Assets.expandPath) : null;
+    if (plan) {
+      plan.native = true;
+      if (!plan.images.size) {
+        this.images.set(id, plan);
+        return Promise.resolve(plan);
+      }
+      const p = Promise.all([...plan.images].map((i) => this.bitmap(i)))
+        .then(() => plan, (e) => { console.warn('shape bitmaps failed', id, e); return null; })
+        .then((r) => { this.images.set(id, r); this.loading.delete(id); return r; });
+      this.loading.set(id, p);
+      return p;
+    }
     const svg = def && def.pk ? this.shapeSvg(id) : null;
     if (!svg) return Promise.resolve(null);
     const img = new Image();
@@ -193,12 +225,18 @@ export class Assets {
     const list = [...ids];
     const total = list.length;
     const queue = list.slice();
+    let slice = performance.now();
     const worker = async () => {
       while (queue.length) {
         const id = queue.shift();
         await this.loadShape(id);
         done++;
         if (onProgress) onProgress(done / total, done, total);
+        // most shapes now compile synchronously: let the page repaint the boot log now and then
+        if (performance.now() - slice > 30) {
+          await new Promise((r) => setTimeout(r, 0));
+          slice = performance.now();
+        }
       }
     };
     await Promise.all(Array.from({ length: 12 }, worker));
@@ -223,7 +261,8 @@ export class Assets {
     c = makeCanvas(w, h);
     const ctx = c.getContext('2d');
     try {
-      ctx.drawImage(img, 0, 0, def.w * bucket, def.h * bucket);
+      if (img.native) drawVector(ctx, img, (def.w * bucket) / img.w, (def.h * bucket) / img.h, (i) => this.decodedBitmaps.get(i));
+      else ctx.drawImage(img, 0, 0, def.w * bucket, def.h * bucket);
     } catch (e) {
       console.warn('raster failed', id, e);
     }

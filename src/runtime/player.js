@@ -61,11 +61,14 @@ export class Player {
       .flatMap((c) => [c.t === 'sound' ? c.file : null, c.stream ? c.stream.file : null])
       .filter(Boolean);
     this.sound.ensure();
+    // each part's own time goes to the console, to tell slow downloads from slow decoding
+    const t0 = performance.now();
+    const timed = (name, p) => p.then((v) => { console.info('[boot]', name, ((performance.now() - t0) / 1000).toFixed(2) + 's'); return v; });
     await Promise.all([
-      this.assets.loadFonts(),
-      this.assets.loadPack(),
-      this.assets.loadVideos(),
-      this.sound.preload(soundFiles),
+      timed('fonts', this.assets.loadFonts()),
+      timed('pack', this.assets.loadPack()),
+      timed('videos', this.assets.loadVideos()),
+      timed('sounds', this.sound.preload(soundFiles)),
     ]);
     net.onChange = null;
     const shapeIds = Object.entries(this.movie.chars).filter(([, c]) => c.t === 'shape').map(([id]) => +id);
