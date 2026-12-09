@@ -87,9 +87,34 @@ async function login() {
   await boot.drained();
   const last = loader.querySelector('.log').lastElementChild;
   const prompt = document.createElement('div');
-  prompt.innerHTML = 'mosglav-srv01 login: <span class="cursor"></span>';
+  prompt.innerHTML = 'mosglav-srv01 login: <span class="typed"></span><span class="cursor"></span>';
   last.after(prompt);
-  await new Promise((r) => setTimeout(r, 700));
+  // Browsers keep audio off until the user clicks or presses a key, and sounds the game plays
+  // before that are lost. So the game starts only after such a gesture: a key or a click "logs in".
+  // (test drivers run with autoplay allowed and do not wait here)
+  if (!navigator.webdriver && !(player.sound && player.sound.unlocked)) {
+    const hint = document.createElement('div');
+    hint.className = 'hint';
+    hint.textContent = '(нажмите любую клавишу или кликните, чтобы войти)';
+    prompt.after(hint);
+    await new Promise((resolve) => {
+      const go = (e) => {
+        if (e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey)) return;
+        window.removeEventListener('keydown', go, true);
+        window.removeEventListener('pointerdown', go, true);
+        resolve();
+      };
+      window.addEventListener('keydown', go, true);
+      window.addEventListener('pointerdown', go, true);
+    });
+    hint.remove();
+  }
+  const typed = prompt.querySelector('.typed');
+  for (const ch of 'admin') {
+    typed.textContent += ch;
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  await new Promise((r) => setTimeout(r, 250));
   boot.stop();
 }
 

@@ -31,3 +31,5 @@ body { display: flex; align-items: center; justify-content: center; }
 body:not(.playing) #credit { visibility: hidden; }
 #credit { position: fixed; right: 8px; bottom: 3px; display: none; font: 10px/1.2 Arial, sans-serif; color: #d8cfc0;
   opacity: .35; pointer-events: none; user-select: none; }
+
+#loader .hint { opacity: .55; margin-top: 4px; }
