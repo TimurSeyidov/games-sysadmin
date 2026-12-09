@@ -1,7 +1,7 @@
 // Debug start: jump straight to a task or a story frame with a URL parameter.
 //
 //   ?task=4      beginning of task 4 (the phone call that gives it), 1..7
-//   ?day=2       first story frame of day 2 (1: tasks 1-6, 2: task 7)
+//   ?day=3       first story frame of a day (1: tasks 1-4, 2: tasks 5-7, 3: the morning after)
 //   ?frame=41    a story frame of the root timeline (30..55)
 //   ?task=list   prints the available checkpoints in the console
 //   ?nocache     drops the cached asset files first (they are downloaded again)

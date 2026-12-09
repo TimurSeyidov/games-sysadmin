@@ -6,6 +6,16 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <!-- critical styles: the first paint, before style.css arrives, is already the black boot
+       screen, with the start menu and the corner credit hidden -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    #menu, #credit { display: none; }
+    #loader { position: fixed; inset: 0; background: #000; color: #b8b8b8;
+      font: 13px/1.38 "DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+    #loader .credit { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-size: 11px; opacity: .45; }
+    #loader .credit a { color: inherit; }
+  </style>
   <title>Симулятор системного администратора</title>
 </head>
 <body>
@@ -14,11 +24,11 @@
     <div class="title">Симулятор системного администратора</div>
     <button class="continue">Продолжить <span class="info"></span></button>
     <button class="new">Новая игра</button>
-    <div class="credit">Оригинальная игра © 2009 интернет-лаборатория «Ксан» для HP и Intel</div>
+    <div class="credit">Оригинальная игра © 2009 интернет-лаборатория «Ксан» для HP и Intel · текущий проект — <a href="https://github.com/TimurSeyidov/games-sysadmin" target="_blank" rel="noopener">Timur Seyidov</a></div>
   </div>
   <div id="loader"><div class="log"></div><div class="wget"></div>
-    <div class="credit">Оригинальная игра © 2009 интернет-лаборатория «Ксан» для HP и Intel</div></div>
-  <div id="credit">Оригинал © 2009 «Ксан» для HP и Intel</div>
+    <div class="credit">Оригинальная игра © 2009 интернет-лаборатория «Ксан» для HP и Intel · текущий проект — <a href="https://github.com/TimurSeyidov/games-sysadmin" target="_blank" rel="noopener">Timur Seyidov</a></div></div>
+  <div id="credit">Оригинал © 2009 «Ксан» для HP и Intel · проект — <a href="https://github.com/TimurSeyidov/games-sysadmin" target="_blank" rel="noopener">Timur Seyidov</a></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

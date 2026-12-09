@@ -43,9 +43,14 @@ export function clearSave() {
 
 // Human readable description of a checkpoint for the "continue" button
 export function describeSave(s) {
-  // the story has two days: the boss's "доброе утро" call (frame 43) opens the second one, with
-  // task 7; frames 45-46 belong to task 4, on the first day
-  const day = s.frame >= 43 && s.frame !== 45 && s.frame !== 46 ? 2 : 1;
+  // three days, split by the transition screens (_root.perehods):
+  //   day 1: frames 30-34 and 45-46 (tasks 1-4), ends with "Так неожиданно закончился этот
+  //          неспокойный день" (day2Start), then day2Begin jumps to frame 35
+  //   day 2: frames 35-42 (tasks 5-6 and the start of task 7), ends with "Это была незабываемая ночь Тысячи Фрагов"
+  //          (toDay3), then day4Start jumps to frame 43
+  //   day 3: frame 43 on, the boss's "доброе утро" call (the rest of task 7 and the ending)
+  const f = s.frame;
+  const day = f === 45 || f === 46 || f < 35 ? 1 : f <= 42 ? 2 : 3;
   const level = s.driver && s.driver.nowLevel ? s.driver.nowLevel : 1;
   return `день ${day}, задание ${Math.min(level, 7)}`;
 }
