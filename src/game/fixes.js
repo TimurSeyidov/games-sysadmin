@@ -204,6 +204,7 @@ const CLOSE_LABEL = 700;
 const GIRLS_FRAME = 27, GIRLS_OK_FRAME = 29, BADGES = 8, BADGE_DEPTH = 500;
 function keepGirlBadges(player) {
   let kept = [];
+  let detachedKeys = [];
   const prev = player.hooks.afterTick;
   player.hooks.afterTick = (p) => {
     if (prev) prev(p);
@@ -218,7 +219,13 @@ function keepGirlBadges(player) {
         // compares like Flash's NaN.
         if (b && b.n === '') b.n = undefined;
         if (b && b.$raw.$timeline) {
+          // swapDepths marks the badge's timeline slot as detached, so that the timeline leaves
+          // it alone; remember the mark to clear it on removal, or a second try (after
+          // "Задание провалено", back on frame 27) would get no badges at all
+          const det = p.root.$raw.$detached;
+          const had = new Set(det);
           b.swapDepths(BADGE_DEPTH + i);
+          for (const k of det) if (!had.has(k)) detachedKeys.push(k);
           kept.push(b);
         }
       }
@@ -226,6 +233,8 @@ function keepGirlBadges(player) {
       // gone with the girls: on leaving, or when "Продолжить" (button 635: delChick, then the
       // "День первый" transition in perehods) is pressed on frame 29
       for (const b of kept) if (b.$raw.$parent) b.$raw.$parent.$removeChild(b.$raw);
+      for (const k of detachedKeys) p.root.$raw.$detached.delete(k);
+      detachedKeys = [];
       kept = [];
     }
   };
