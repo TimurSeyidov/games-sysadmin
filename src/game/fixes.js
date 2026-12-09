@@ -212,6 +212,11 @@ function keepGirlBadges(player) {
     if (f === GIRLS_FRAME) {
       for (let i = 0; i < BADGES; i++) {
         const b = root['s' + i];
+        // un-marking a girl sets her badge's n to "": the click handler then tests
+        // !(nom - 1 > s.n), where Flash 7+ makes "" NaN (false: the girl can be marked again)
+        // and JS makes it 0 (true as soon as one girl is marked: she can't). undefined
+        // compares like Flash's NaN.
+        if (b && b.n === '') b.n = undefined;
         if (b && b.$raw.$timeline) {
           b.swapDepths(BADGE_DEPTH + i);
           kept.push(b);
