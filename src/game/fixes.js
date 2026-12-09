@@ -211,6 +211,10 @@ function keepGirlBadges(player) {
     const root = p.root.$self;
     const f = p.root.$raw.$frame;
     if (f === GIRLS_FRAME) {
+      // un-marking splits the answer string m_gas, cuts the girl out and stores the Array back;
+      // a second un-mark in a row then calls split on that Array (it has none, in Flash too),
+      // so the girl stays in the answer and a right order fails. Keep it a string.
+      if (Array.isArray(root.m_gas)) root.m_gas = root.m_gas.join(',');
       for (let i = 0; i < BADGES; i++) {
         const b = root['s' + i];
         // un-marking a girl sets her badge's n to "": the click handler then tests
