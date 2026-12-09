@@ -211,6 +211,7 @@ export class MovieClip extends DisplayObject {
     return child;
   }
   $removeChild(child) {
+    if (child && child.$raw && child.$raw !== child) child = child.$raw;
     const i = this.$children.indexOf(child);
     if (i >= 0) this.$children.splice(i, 1);
     if (child.$name && this.$byName.get(child.$name) === child) {
@@ -461,7 +462,8 @@ export class MovieClip extends DisplayObject {
     return inst;
   }
   removeMovieClip() {
-    if (this.$parent && this.$depth >= 0) this.$parent.$removeChild(this);
+    const self = this.$raw || this; // called on the script-side object too
+    if (self.$parent && self.$depth >= 0) self.$parent.$removeChild(self);
   }
   unloadMovie() {
     for (const c of this.$children.slice()) this.$removeChild(c);

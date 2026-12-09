@@ -218,7 +218,7 @@ function keepGirlBadges(player) {
         }
       }
     } else if (f !== GIRLS_OK_FRAME && kept.length) {
-      for (const b of kept) b.removeMovieClip();
+      for (const b of kept) if (b.$raw.$parent) b.$raw.$parent.$removeChild(b.$raw);
       kept = [];
     }
   };
