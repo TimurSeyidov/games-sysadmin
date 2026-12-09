@@ -258,6 +258,28 @@ function skipPreloader(player) {
   };
 }
 
+// "New task" notice: the game sets _global.newTask and plays the notebook's clip ko (_global.tsk)
+// to its frame 2, a blinking glow with a looping sound (sprite 1349). Only the notebook's
+// roll-over animation removes it, and that one is skipped while newTask is set and while the
+// console is off (calls), so the glow and the sound go on until the notebook is opened, closed
+// and hovered again. Stop them as soon as the task has been seen: once newTask is cleared (a
+// click on the notebook) or the journal (_root.ii) is open.
+function stopTaskNotice(player) {
+  const prev = player.hooks.afterTick;
+  player.hooks.afterTick = (p) => {
+    if (prev) prev(p);
+    const g = p.avm.global;
+    const tsk = g.tsk;
+    if (!tsk || !tsk.$raw || tsk.$raw.$frame !== 2) return;
+    const ii = p.root.ii;
+    const journalOpen = ii && ii.$raw && ii.$raw.$frame > 1;
+    if (g.newTask !== true || journalOpen) {
+      g.newTask = false;
+      tsk.gotoAndStop(1);
+    }
+  };
+}
+
 export function installFixes(classes, player) {
   installCommands(classes);
   if (player && player.assets) installEnding(player);
@@ -266,5 +288,5 @@ export function installFixes(classes, player) {
   if (player) installClearKeys(player, classes);
   if (player && player.movie) muteJournalOpening(player.movie);
   if (player && player.hitByBounds) player.hitByBounds.add(CLOSE_LABEL);
-  if (player && player.hooks) { keepGirlBadges(player); skipPreloader(player); installSchemaIps(player); }
+  if (player && player.hooks) { keepGirlBadges(player); skipPreloader(player); installSchemaIps(player); stopTaskNotice(player); }
 }
