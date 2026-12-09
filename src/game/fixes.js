@@ -200,7 +200,7 @@ const CLOSE_LABEL = 700;
 // The girls test (root frame 27): the number badges s0..s7 are timeline clips of frame 27 only,
 // so the right answer (frame 29, "Да! Ты настоящий сисадмин") wipes them while the girls (attached
 // clips) stay, which looks like the order was reset. Detach the badges from the timeline on frame
-// 27 so that they stay on frame 29, and remove them on any other frame.
+// 27 so that they stay on frame 29, and remove them with the girls.
 const GIRLS_FRAME = 27, GIRLS_OK_FRAME = 29, BADGES = 8, BADGE_DEPTH = 500;
 function keepGirlBadges(player) {
   let kept = [];
@@ -217,7 +217,9 @@ function keepGirlBadges(player) {
           kept.push(b);
         }
       }
-    } else if (f !== GIRLS_OK_FRAME && kept.length) {
+    } else if (kept.length && (f !== GIRLS_OK_FRAME || (root.perehods && root.perehods._visible))) {
+      // gone with the girls: on leaving, or when "Продолжить" (button 635: delChick, then the
+      // "День первый" transition in perehods) is pressed on frame 29
       for (const b of kept) if (b.$raw.$parent) b.$raw.$parent.$removeChild(b.$raw);
       kept = [];
     }
