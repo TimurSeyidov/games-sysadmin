@@ -2,7 +2,7 @@
 import classesSrc from '../generated/classes.js';
 import { installSave, restoreSave } from './save.js';
 import { installFixes } from './fixes.js';
-export { loadSave, clearSave, describeSave } from './save.js';
+export { loadSave, clearSave, describeSave, stopSaving } from './save.js';
 
 // Close buttons of the overlay windows, so that Esc can close them like a click would.
 //   ii             - journal (notebook): open = stopped on frame 30, button 1698 does play()
@@ -67,4 +67,5 @@ export function continueFrom(player, save) {
   const g = globalThis.__game;
   if (!g || !save) return;
   restoreSave(player, g.classes, save);
+  if (typeof save.then === 'function') save.then(player); // debug starts: a step after the restore
 }

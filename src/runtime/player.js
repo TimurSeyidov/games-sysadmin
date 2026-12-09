@@ -18,6 +18,7 @@ export class Player {
     this.base = base;
     this.scripts = scripts;
     this.hooks = hooks;
+    this.hitByBounds = new Set();
     this.tick = 0;
     this.width = 800;
     this.height = 600;
@@ -260,6 +261,13 @@ export class Player {
     return false;
   }
 
+  // clips that take clicks anywhere in their bounding box, not only on their filled pixels
+  // (game fixes add to hitByBounds, e.g. thin handwritten labels)
+  $inBounds(c, x, y) {
+    const b = c.$boundsIn(c.$worldMatrix());
+    return !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+  }
+
   findTarget(x, y, root = this.root.$raw) {
     const kids = root.$children;
     // masks for clipDepth groups
@@ -277,7 +285,7 @@ export class Player {
       const mk = maskOf.get(c);
       if (mk && !mk.$hitPoint(x, y)) continue;
       if (this.$isInteractive(c)) {
-        if (c.$hitPoint(x, y)) return c;
+        if (this.hitByBounds.has(c.$id) ? this.$inBounds(c, x, y) : c.$hitPoint(x, y)) return c;
         continue;
       }
       const r = c.$raw;
@@ -371,9 +379,15 @@ export class Player {
     const local = parent ? parent.globalToLocalPt(this.mouseX, this.mouseY) : [this.mouseX, this.mouseY];
     this.drag = {
       mc, ox: lock ? 0 : mc.$m[4] - local[0], oy: lock ? 0 : mc.$m[5] - local[1],
-      rect: l !== undefined ? { l: +l, t: +t, r: +r, b: +b } : null,
+      // Flash takes a missing or non-numeric bound as 0, and the bounds in either order
+      rect: l !== undefined ? Player.$dragRect(l, t, r, b) : null,
     };
     this.$doDrag();
+  }
+  static $dragRect(l, t, r, b) {
+    const n = (v) => { v = Number(v); return isFinite(v) ? v : 0; };
+    [l, t, r, b] = [n(l), n(t), n(r), n(b)];
+    return { l: Math.min(l, r), r: Math.max(l, r), t: Math.min(t, b), b: Math.max(t, b) };
   }
   $doDrag() {
     const d = this.drag;

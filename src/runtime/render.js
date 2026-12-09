@@ -19,6 +19,11 @@ export class Renderer {
     this.ctx = canvas.getContext('2d');
     this.pool = [];
     this.tintCache = new Map();
+    this.tintMiss = new Map(); // shape@scale -> frame of its last tint cache miss
+    this.tintScratch = null; // shared canvas for colour transforms that change every frame
+    this.frameNo = 0;
+    // ctx.filter (brightness) draws a plain darkening/brightening without a tinted copy
+    this.hasFilter = typeof this.ctx.filter === 'string';
     this.scale = 1;
   }
 
@@ -41,6 +46,7 @@ export class Renderer {
 
   render() {
     const { ctx, canvas } = this;
+    this.frameNo++;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -260,6 +266,17 @@ export class Renderer {
       const ch = (i) => Math.max(0, Math.min(255, Math.round(c[i] * cx[i] + cx[i + 4])));
       ctx.fillStyle = `rgb(${ch(0)},${ch(1)},${ch(2)})`;
       ctx.globalAlpha = Math.max(0, Math.min(1, (c[3] / 255) * cx[3] + cx[7] / 255));
+      const restyle = this.player.assets.staticStyle(rec.f);
+      if (restyle) {
+        // the whole run in a modern face, centred on the span the original glyphs took
+        let text = rec.g.map(([gi]) => String.fromCharCode(codes[gi] ?? 32)).join('');
+        if (restyle.titleCase) text = text.toLowerCase().replace(/(^|[\s-])(\S)/g, (_, a, b) => a + b.toUpperCase());
+        const span = rec.g.reduce((w, [, adv]) => w + adv, 0);
+        ctx.font = `${restyle.weight || 400} ${rec.s * (restyle.scale || 1)}px "${restyle.face}"`;
+        const w = ctx.measureText(text).width;
+        ctx.fillText(text, rec.x + (span - w) / 2, rec.y - (rec.s * (1 - (restyle.scale || 1))) * 0.35);
+        continue;
+      }
       ctx.font = `${rec.s}px "${fams.get(rec.f)}"`;
       let x = rec.x;
       for (const [gi, adv] of rec.g) {
@@ -282,23 +299,60 @@ export class Renderer {
     const r = this.player.assets.raster(o.$id, sc);
     if (!r) return;
     let img = r.canvas;
-    if (!cxIsAlphaOnly(cx)) img = this.$tinted(o.$id, r, cx);
+    let filter = null;
+    if (!cxIsAlphaOnly(cx)) {
+      // a uniform multiplier with no offset is CSS brightness(): no tinted copy needed
+      if (this.hasFilter && cx[0] === cx[1] && cx[1] === cx[2] && !cx[4] && !cx[5] && !cx[6]) filter = `brightness(${Math.max(0, cx[0])})`;
+      else img = this.$tinted(o.$id, r, cx);
+    }
     const k = 1 / r.scale;
     const mm = mul(m, [k, 0, 0, k, def.x, def.y].map((v, i) => (i < 4 ? v : v)));
     // translate(def.x,def.y) then scale(k): matrix = [k,0,0,k,def.x,def.y]
     ctx.setTransform(mm[0], mm[1], mm[2], mm[3], mm[4], mm[5]);
     ctx.globalAlpha = cxAlpha(cx);
-    ctx.drawImage(img, 0, 0);
+    if (filter) {
+      ctx.filter = filter;
+      ctx.drawImage(img, 0, 0);
+      ctx.filter = 'none';
+    } else if (img === this.tintScratch) {
+      ctx.drawImage(img, 0, 0, r.canvas.width, r.canvas.height, 0, 0, r.canvas.width, r.canvas.height);
+    } else {
+      ctx.drawImage(img, 0, 0);
+    }
   }
 
+  // A copy of a shape's raster with a colour transform applied. Static transforms are cached;
+  // when a shape's transform changes every frame (a fade), the copy is made in one shared canvas
+  // instead: a new canvas per shape per frame stalled the browser (canvas + GPU upload each time).
   $tinted(id, r, cx) {
-    const key = id + '@' + r.scale + ':' + cx.map((v) => Math.round(v * 100) / 100).join(',');
+    const shapeKey = id + '@' + r.scale;
+    const key = shapeKey + ':' + cx.map((v) => Math.round(v * 100) / 100).join(',');
     let c = this.tintCache.get(key);
     if (c) return c;
     const src = r.canvas;
-    c = document.createElement('canvas');
-    c.width = src.width; c.height = src.height;
-    const t = c.getContext('2d');
+    const lastMiss = this.tintMiss.get(shapeKey);
+    this.tintMiss.set(shapeKey, this.frameNo);
+    const animating = lastMiss !== undefined && this.frameNo - lastMiss < 30;
+    let t;
+    if (animating) {
+      c = this.tintScratch;
+      if (!c || c.width < src.width || c.height < src.height) {
+        c = this.tintScratch = document.createElement('canvas');
+        c.width = Math.max(src.width, c ? c.width : 0, 256);
+        c.height = Math.max(src.height, c ? c.height : 0, 256);
+      }
+      t = c.getContext('2d');
+      t.globalCompositeOperation = 'source-over';
+      t.clearRect(0, 0, src.width, src.height);
+    } else {
+      c = document.createElement('canvas');
+      c.width = src.width; c.height = src.height;
+      t = c.getContext('2d');
+    }
+    t.save();
+    t.beginPath();
+    t.rect(0, 0, src.width, src.height);
+    t.clip();
     t.drawImage(src, 0, 0);
     const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
     if (cx[0] !== 1 || cx[1] !== 1 || cx[2] !== 1) {
@@ -319,6 +373,8 @@ export class Renderer {
     }
     t.globalCompositeOperation = 'destination-in';
     t.drawImage(src, 0, 0);
+    t.restore();
+    if (animating) return c;
     if (this.tintCache.size > 300) this.tintCache.clear();
     this.tintCache.set(key, c);
     return c;

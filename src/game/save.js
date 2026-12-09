@@ -7,11 +7,15 @@
 //
 // A checkpoint is taken every time the root timeline enters a new story frame, at the end of the
 // tick (so that code like gameDriver.endOfLevel, which changes the frame and then the stage, has
-// finished). Restoring replays the setup frames 29 and 30 (they define the root functions and
+// finished). Restoring replays the setup frames 26, 29 and 30 (they define the root functions and
 // create the console), puts the saved values back and jumps to the saved frame, which then plays
 // exactly like it did when it was entered.
 
 const KEY = 'sysadmin-js.save.v1';
+// off for debug starts: jumping around must not overwrite (or, at the ending, delete) the
+// player's own save
+let writing = true;
+export function stopSaving() { writing = false; }
 const FIRST = 30; // first office frame
 const LAST = 55; // frames after this are the ending
 
@@ -77,7 +81,7 @@ export function installSave(player, classes) {
     const f = p.root.$raw.$frame;
     if (f === lastFrame) return;
     lastFrame = f;
-    if (!enabled || f < FIRST) return;
+    if (!enabled || !writing || f < FIRST) return;
     if (f > LAST) { clearSave(); return; } // the game is finished
     try {
       localStorage.setItem(KEY, JSON.stringify(snapshot(p, classes)));
@@ -90,6 +94,10 @@ export function installSave(player, classes) {
 
 export function restoreSave(player, classes, s) {
   const root = player.root.$self;
+  // frame 26 (the intro before the office) shows the volume panel (_root.so), creates the global
+  // volume Sound (mys7) that its slider drives and starts the background music
+  root.gotoAndStop(26);
+  player.drainActions();
   root.gotoAndStop(29);
   player.drainActions();
   root.gotoAndStop(FIRST);

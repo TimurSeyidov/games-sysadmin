@@ -509,7 +509,17 @@ export class MovieClip extends DisplayObject {
     const r = this.globalToLocalPt(+pt.x || 0, +pt.y || 0);
     pt.x = r[0]; pt.y = r[1];
   }
-  startDrag(lock, l, t, r, b) { this.$player.startDrag(this, !!lock, l, t, r, b); }
+  startDrag(lock, l, t, r, b, extra) {
+    // the global form startDrag(target, lock, l, t, r, b) resolves to this method first in the
+    // scope chain: a clip or a path as the first argument means that form
+    if ((lock && typeof lock === 'object') || typeof lock === 'string') {
+      const target = typeof lock === 'string' ? this.$player.avm.evalPath(lock) : lock;
+      const mc = target && target.$raw;
+      if (mc && mc.startDrag) mc.startDrag(l, t, r, b, extra);
+      return;
+    }
+    this.$player.startDrag(this, !!lock, l, t, r, b);
+  }
   stopDrag() { this.$player.stopDrag(); }
   getBytesLoaded() { return 1; }
   getBytesTotal() { return 1; }

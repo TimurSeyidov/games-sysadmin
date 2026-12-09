@@ -1,7 +1,7 @@
 // Long-lived headless browser for interactive testing.
 //   node tools/drive.mjs <shotdir> [port]
 // POST /steps  body: JSON array of steps (same format as tools/shot.mjs), returns new console lines.
-// Steps: {wait}|{click:[x,y]}|{move:[x,y]}|{key}|{type}|{eval}|{evalFile}|{shot}|{reload:true}
+// Steps: {wait}|{click:[x,y]}|{move:[x,y],steps?}|{down:[x,y]}|{up:true}|{key}|{type}|{eval}|{evalFile}|{shot}|{reload:true}
 import puppeteer from 'puppeteer-core';
 import http from 'http';
 import fs from 'fs';
@@ -37,7 +37,9 @@ async function run(steps) {
       await page.waitForFunction(() => globalThis.__player && globalThis.__player.running, { timeout: 60000 });
     }
     if (s.wait) await new Promise((r) => setTimeout(r, s.wait));
-    if (s.move) { const [x, y] = await canvasPos(...s.move); await page.mouse.move(x, y); }
+    if (s.move) { const [x, y] = await canvasPos(...s.move); await page.mouse.move(x, y, { steps: s.steps || 1 }); }
+    if (s.down) { const [x, y] = await canvasPos(...s.down); await page.mouse.move(x, y); await page.mouse.down(); }
+    if (s.up) await page.mouse.up();
     if (s.click) {
       const [x, y] = await canvasPos(...s.click);
       await page.mouse.move(x, y); await new Promise((r) => setTimeout(r, 60));

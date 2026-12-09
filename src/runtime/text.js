@@ -100,9 +100,20 @@ export class TextField extends DisplayObject {
     this.restrict = null;
     this.embedFonts = !!d.useOutlines;
     const font = d.font != null ? player.movie.fonts[d.font] : null;
+    // fields restyled by their font (assets.fieldStyle): face, size, padding, colours
+    const style = d.font != null ? player.assets.fieldStyle(d.font) : null;
+    this.$pad = style ? style.pad : GUTTER;
+    this.$fit = !!(style && style.fit);
+    if (style && style.bg != null) { this.background = true; this.backgroundColor = style.bg; }
+    if (style && style.border != null) this.borderColor = style.border;
+    if (style && style.grow) {
+      // [left, top, right, bottom] px added around the field
+      const [l, t, r, b] = style.grow;
+      this.$ox -= l; this.$oy -= t; this.$w += l + r; this.$h += t + b;
+    }
     this.$fmt = {
       face: font ? player.assets.fontFamily(d.font, font) : 'Arial',
-      size: d.size ?? 12,
+      size: style ? Math.round((d.size ?? 12) * style.scale) : d.size ?? 12,
       color: d.color ? colorCss(d.color) : '#000',
       bold: font ? !!font.bold : false,
       italic: font ? !!font.italic : false,
@@ -219,7 +230,7 @@ export class TextField extends DisplayObject {
     if (this.$layoutCache && this.$layoutCache.key === key) return this.$layoutCache;
     const ctx = this.$player.assets.measureCtx;
     const paras = this.$paragraphs();
-    const maxW = this.$w - GUTTER * 2;
+    const maxW = this.$w - this.$pad * 2;
     const lines = [];
     for (const p of paras) {
       // split into words keeping styles
@@ -245,8 +256,8 @@ export class TextField extends DisplayObject {
     let w = this.$w;
     let h = this.$h;
     const lh = (l) => l.size * 1.15 + (this.$fmt.leading || 0);
-    const textH = lines.reduce((s, l) => s + lh(l), 0) + GUTTER * 2;
-    const textW = lines.reduce((s, l) => Math.max(s, l.w), 0) + GUTTER * 2;
+    const textH = lines.reduce((s, l) => s + lh(l), 0) + this.$pad * 2;
+    const textW = lines.reduce((s, l) => Math.max(s, l.w), 0) + this.$pad * 2;
     let ox = 0;
     if (this.$autoSize !== 'none') {
       if (!this.wordWrap) {
@@ -290,14 +301,24 @@ export class TextField extends DisplayObject {
     ctx.rect(x0, y0, L.w, L.h);
     ctx.clip();
     ctx.textBaseline = 'alphabetic';
-    let y = y0 + GUTTER;
-    const innerW = L.w - GUTTER * 2;
+    let y = y0 + this.$pad;
+    const innerW = L.w - this.$pad * 2;
     for (const line of L.lines) {
       const lh = L.lh(line);
-      let x = x0 + GUTTER;
+      let x = x0 + this.$pad;
       if (line.align === 1) x += innerW - line.w;
       else if (line.align === 2) x += (innerW - line.w) / 2;
-      const base = y + line.size * 0.905;
+      let base = y + line.size * 0.905;
+      // fit: a line wider than the field is drawn smaller, centred on the line, instead of clipped
+      const k = this.$fit && line.w > innerW && line.w > 0 ? innerW / line.w : 1;
+      if (k < 1) {
+        x = x0 + this.$pad;
+        ctx.save();
+        ctx.translate(x, y + lh / 2 + line.size * k * 0.35);
+        ctx.scale(k, k);
+        x = 0;
+        base = 0;
+      }
       for (const it of line.items) {
         ctx.font = this.$font(it.st);
         ctx.fillStyle = it.st.color;
@@ -309,12 +330,14 @@ export class TextField extends DisplayObject {
         }
         x += it.w;
       }
+      if (k < 1) ctx.restore();
       y += lh;
     }
     if (this.$player.focusField === this && this.$player.caretOn) {
       const last = L.lines[L.lines.length - 1];
-      let cx = x0 + GUTTER + (last ? last.w : 0);
-      if (last && last.align === 2) cx = x0 + GUTTER + (innerW + last.w) / 2;
+      const lw = last ? Math.min(last.w, this.$fit ? innerW : last.w) : 0;
+      let cx = x0 + this.$pad + lw;
+      if (last && last.align === 2) cx = x0 + this.$pad + (innerW + lw) / 2;
       ctx.fillStyle = this.$fmt.color;
       ctx.fillRect(cx, y - (last ? L.lh(last) : this.$fmt.size), 1, this.$fmt.size * 1.1);
     }

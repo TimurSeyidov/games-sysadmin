@@ -1,6 +1,21 @@
 import { compile, draw as drawVector } from './vector.js';
 // Asset loading and caching: shape SVGs (rasterized per scale bucket), fonts, video frames.
 const MAX_RASTER = 4096;
+// Text fields restyled by the font they use (see loadModernFont and text.js):
+//   face   a bundled modern face instead of the embedded font
+//   scale  font size factor, pad = px inside the field
+//   bg / border  fill and frame colour, fit = shrink a too long line to the field width
+//   grow   [left, top, right, bottom] px added to the field's box
+const FIELD_STYLES = {
+  414: { face: 'ui-inter', scale: 12 / 15, pad: 8 }, // dialog bubbles
+  // IP address inputs; grown to cover the box painted under each of them
+  902: { face: 'ui-mono', scale: 0.9, pad: 3, bg: 0xffffff, border: 0xa8a8a8, fit: true, grow: [2, 0, 1, 1] },
+};
+// Static texts (labels) redrawn by their font (see render.js drawStaticText): face and weight,
+// scale = size factor, titleCase = "БОСС" -> "Босс". Centred on the span of the original text.
+const STATIC_STYLES = {
+  614: { face: 'ui-inter', weight: 600, scale: 0.85, titleCase: true }, // caller names under portraits
+};
 
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -42,8 +57,13 @@ export async function fetchBytes(url, { cacheable = true } = {}) {
   if (key) {
     try {
       const hit = await cache.match(key);
-      if (hit) {
-        const ab = await hit.arrayBuffer();
+      let ab = hit ? await hit.arrayBuffer() : null;
+      // an index page cached in place of a missing file (see download): drop it and fetch again
+      if (ab && looksLikeHtml(ab) && !/\.html?(\?|$)/.test(url)) {
+        await cache.delete(key);
+        ab = null;
+      }
+      if (ab) {
         net.loaded += ab.byteLength;
         net.cached += ab.byteLength;
         if (net.onChange) net.onChange();
@@ -58,9 +78,18 @@ export async function fetchBytes(url, { cacheable = true } = {}) {
   return ab;
 }
 
+function looksLikeHtml(ab) {
+  const head = String.fromCharCode(...new Uint8Array(ab, 0, Math.min(16, ab.byteLength))).trimStart().toLowerCase();
+  return head.startsWith('<!doctype') || head.startsWith('<html');
+}
+
 async function download(url, mode) {
   const res = await fetch(url, mode ? { cache: mode } : undefined);
   if (!res.ok) throw new Error(url + ': HTTP ' + res.status);
+  // a missing file can come back as the site's index page with status 200 (SPA fallback of the dev
+  // server or the host): never take that for an asset, and never let it into the cache
+  const type = res.headers.get('content-type') || '';
+  if (type.includes('text/html') && !/\.html?(\?|$)/.test(url)) throw new Error(url + ': not found (got an HTML page)');
   if (!res.body) {
     const ab = await res.arrayBuffer();
     net.loaded += ab.byteLength;
@@ -101,6 +130,8 @@ export class Assets {
     this.bitmaps = new Map(); // images.bin index -> Promise<ImageBitmap>
     this.decodedBitmaps = new Map(); // images.bin index -> ImageBitmap
     this.fontFamilies = new Map();
+    this.modernFaces = new Set(); // bundled faces loaded (loadModernFont)
+    this.rasterHooks = new Map(); // shape id -> (ctx, scale, canvas) => void, run after rasterizing
     this.measureCtx = makeCanvas(1, 1).getContext('2d');
     this.rasterBudget = 0;
   }
@@ -145,7 +176,7 @@ export class Assets {
 
   // ---- fonts ------------------------------------------------------------------------------
   async loadFonts() {
-    const jobs = [];
+    const jobs = [this.loadModernFont()];
     for (const [id, f] of Object.entries(this.movie.fonts)) {
       if (!f.file) continue;
       const fam = 'swf-font-' + id;
@@ -153,7 +184,30 @@ export class Assets {
     }
     await Promise.all(jobs);
   }
+  // Bundled modern faces (SIL OFL): Inter (assets/fonts/inter) and JetBrains Mono
+  // (assets/fonts/mono). Each is used only once all of its files have loaded.
+  async loadModernFont() {
+    const CYR = 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116';
+    const LAT = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
+    const face = (family, file, desc) => fetchBytes(this.url(file))
+      .then((ab) => new FontFace(family, ab, desc).load())
+      .then((ff) => document.fonts.add(ff));
+    const families = {
+      'ui-inter': [['cyrillic', CYR], ['latin', LAT]].flatMap(([sub, unicodeRange]) => ['400', '600'].map((weight) =>
+        face('ui-inter', `assets/fonts/inter/inter-${sub}-${weight}.woff2`, { weight, unicodeRange }))),
+      'ui-mono': [face('ui-mono', 'assets/fonts/mono/jetbrains-mono-latin-400.woff2', { weight: '400' })],
+    };
+    await Promise.all(Object.entries(families).map(([family, jobs]) => Promise.all(jobs)
+      .then(() => this.modernFaces.add(family))
+      .catch((e) => console.warn('font', family, e)))); // its fields keep the embedded font
+  }
+  // the restyle of fields using this font, or null
+  fieldStyle(id) { const st = FIELD_STYLES[+id]; return st && this.modernFaces.has(st.face) ? st : null; }
+  // the restyle of static texts (labels) in this font, or null
+  staticStyle(id) { const st = STATIC_STYLES[+id]; return st && this.modernFaces.has(st.face) ? st : null; }
   fontFamily(id, font) {
+    const st = this.fieldStyle(id);
+    if (st) return `"${st.face}", ` + this.deviceFont(font && font.name);
     const fam = this.fontFamilies.get(+id);
     const dev = this.deviceFont(font && font.name);
     return fam ? `"${fam}", ${dev}` : dev;
@@ -263,6 +317,9 @@ export class Assets {
     try {
       if (img.native) drawVector(ctx, img, (def.w * bucket) / img.w, (def.h * bucket) / img.h, (i) => this.decodedBitmaps.get(i));
       else ctx.drawImage(img, 0, 0, def.w * bucket, def.h * bucket);
+      // a game fix may retouch the finished picture of a shape (assets.rasterHooks)
+      const hook = this.rasterHooks.get(+id);
+      if (hook) hook(ctx, bucket, c);
     } catch (e) {
       console.warn('raster failed', id, e);
     }

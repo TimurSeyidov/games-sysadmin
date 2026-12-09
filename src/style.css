@@ -1,7 +1,7 @@
 html, body { margin: 0; height: 100%; background: #1d1a16; overflow: hidden; }
 body { display: flex; align-items: center; justify-content: center; }
-#stage { display: block; background: #fff; touch-action: none; outline: none; }
-#loader { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end;
+#stage { position: relative; z-index: 1; display: block; background: #fff; touch-action: none; outline: none; }
+#loader { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: flex-end;
   box-sizing: border-box; padding: 10px 14px 34px; overflow: hidden; background: #000; color: #b8b8b8;
   font: 13px/1.38 "DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace; }
 #loader .log, #loader .wget { white-space: pre-wrap; word-break: break-all; }
@@ -16,7 +16,7 @@ body { display: flex; align-items: center; justify-content: center; }
   animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
-#menu { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+#menu { position: fixed; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center;
   gap: 14px; background: rgba(20, 17, 14, .92); font: 15px/1.4 Arial, sans-serif; color: #d8cfc0; }
 #menu .title { font-size: 22px; margin-bottom: 10px; color: #e9dfcd; }
 #menu button { min-width: 280px; padding: 11px 22px; font: inherit; color: #eef6f8; cursor: pointer;
@@ -28,11 +28,15 @@ body { display: flex; align-items: center; justify-content: center; }
 #loader .credit, #menu .credit { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-size: 11px; opacity: .45; }
 #loader .credit a, #menu .credit a, #credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 #loader .credit a:hover, #menu .credit a:hover, #credit a:hover { opacity: 1; color: #fff; }
-/* shown by main.js only when the stage leaves a free strip at the bottom of the window */
 /* the loader and the start menu carry their own credit line */
-body:not(.playing) #credit { visibility: hidden; }
-#credit { position: fixed; right: 8px; bottom: 3px; display: none; font: 10px/1.2 Arial, sans-serif; color: #d8cfc0;
-  opacity: .35; user-select: none; }
-#credit:hover { opacity: .8; }
+body:not(.playing) #credit, body:not(.playing) #ambient, body:not(.playing) #stage-link { visibility: hidden; }
+#stage-link { position: fixed; z-index: 2; font: 10px/1 Arial, sans-serif; color: #fff; opacity: .6; white-space: nowrap;
+  text-decoration: none; }
+#stage-link:hover { opacity: .95; text-decoration: underline; text-underline-offset: 2px; }
+#ambient { position: fixed; left: -10%; top: -10%; width: 120%; height: 120%; display: block; z-index: 0;
+  filter: blur(40px) brightness(.38) saturate(1.15); pointer-events: none; }
+#credit { position: fixed; z-index: 2; right: 8px; bottom: 3px; display: block; font: 10px/1 Arial, sans-serif; color: #fff; white-space: nowrap;
+  opacity: .6; user-select: none; }
+#credit:hover { opacity: .9; }
 
 #loader .hint { opacity: .55; margin-top: 4px; }

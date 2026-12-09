@@ -2,14 +2,16 @@ import { Player } from './runtime/player.js';
 import { clearCache, net } from './runtime/assets.js';
 import { BootLog, kernelBanner, size } from './boot.js';
 import scripts from './generated/scripts.js';
-import { installGame, continueFrom, loadSave, clearSave, describeSave } from './game/index.js';
-import { debugStart } from './game/debug.js';
+import { installGame, continueFrom, loadSave, clearSave, describeSave, stopSaving } from './game/index.js';
+import { debugStart, isDebug } from './game/debug.js';
+import checkpoints from './game/checkpoints.json';
 import './style.css';
 
 const canvas = document.getElementById('stage');
 const loader = document.getElementById('loader');
 const menu = document.getElementById('menu');
 const credit = document.getElementById('credit');
+const stageLink = document.getElementById('stage-link');
 
 function fit() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -19,8 +21,18 @@ function fit() {
   canvas.style.height = Math.floor(600 * s) + 'px';
   canvas.width = Math.round(800 * s * dpr);
   canvas.height = Math.round(600 * s * dpr);
-  // the small copyright line goes under the stage, only if there is room for it there
-  credit.style.display = H - Math.floor(600 * s) >= 32 ? 'block' : 'none';
+  // the copyright line sits on the teal frame of the stage, in its 13 px bottom strip
+  // (stage y 587..600), right-aligned inside the 12 px right strip
+  const cw = Math.floor(800 * s), ch = Math.floor(600 * s);
+  const strip = 13 * s;
+  const font = Math.max(7, Math.min(11, strip * 0.75));
+  credit.style.fontSize = font + 'px';
+  credit.style.right = Math.round((W - cw) / 2 + 14 * s) + 'px';
+  credit.style.bottom = Math.round((H - ch) / 2 + (strip - font) / 2) + 'px';
+  // the link to the current stage, on the same strip at the left
+  stageLink.style.fontSize = font + 'px';
+  stageLink.style.left = Math.round((W - cw) / 2 + 14 * s) + 'px';
+  stageLink.style.bottom = credit.style.bottom;
 }
 fit();
 
@@ -34,6 +46,35 @@ const player = new Player(canvas, {
 for (const ev of ['pointerdown', 'keydown']) {
   window.addEventListener(ev, () => { if (player.sound) player.sound.unlock(); }, { capture: true });
 }
+
+// the window around the stage shows the scene itself, stretched, blurred and darkened (CSS):
+// a tiny copy of the stage, refreshed a few times a second
+// bottom left: a link that reopens the current stage (?frame=N), from the last story frame passed
+// that has a recorded checkpoint (src/game/checkpoints.json)
+const checkpointByFrame = new Map(checkpoints.map((c) => [c.frame, c]));
+let linkFrame = -1;
+const DEBUG = isDebug();
+function updateStageLink() {
+  if (!DEBUG) return; // debug mode only
+  const f = player.root && player.root.$raw.$frame;
+  const cp = checkpointByFrame.get(f);
+  if (!cp || f === linkFrame) return;
+  linkFrame = f;
+  const url = new URL(location.href);
+  url.search = '?debug&frame=' + f;
+  stageLink.href = url.pathname + url.search;
+  stageLink.textContent = '↻ ' + describeSave(cp);
+  stageLink.title = 'Открыть эту стадию заново: ' + url.href;
+  stageLink.style.display = 'block';
+}
+
+const ambient = document.getElementById('ambient');
+const ambientCtx = ambient.getContext('2d');
+setInterval(() => {
+  if (!player.running || document.hidden) return;
+  updateStageLink();
+  ambientCtx.drawImage(canvas, 0, 0, ambient.width, ambient.height);
+}, 250);
 
 window.addEventListener('resize', () => { fit(); if (player.running) player.renderer.render(); });
 
@@ -123,6 +164,7 @@ const query = new URLSearchParams(location.search);
   await login();
   loader.style.display = 'none';
   const jump = debugStart(location.search);
+  if (jump) stopSaving();
   const save = jump ? null : loadSave();
   const from = jump || (save ? await askContinue(save) : null);
   player.start();

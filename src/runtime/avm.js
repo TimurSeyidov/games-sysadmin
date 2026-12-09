@@ -18,6 +18,13 @@ export function asEquals(a, b) {
 // rely on that (letter-by-letter text uses setInterval(..., 1)).
 const MIN_INTERVAL = 15;
 
+const JS_GLOBALS = new Set([
+  'Math', 'Number', 'String', 'Boolean', 'Array', 'Object', 'Function', 'Date', 'RegExp', 'JSON',
+  'Error', 'TypeError', 'RangeError', 'parseInt', 'parseFloat', 'isNaN', 'isFinite', 'escape', 'unescape',
+  'encodeURIComponent', 'decodeURIComponent', 'encodeURI', 'decodeURI', 'undefined', 'NaN', 'Infinity',
+  'console', 'Symbol', 'Map', 'Set', 'WeakMap', 'Promise', 'Proxy', 'Reflect',
+]);
+
 export const SINK = new Proxy({}, { set: () => true, get: () => undefined });
 
 export class AVM {
@@ -116,7 +123,12 @@ export class AVM {
     const setIntervalAS = (a, b, ...rest) => {
       let fn, ms, args;
       if (typeof a === 'function') { ms = b; args = rest; fn = () => a(...args); }
-      else if (a && typeof b === 'string') { const obj = a; const name = b; ms = rest[0]; args = rest.slice(1); fn = () => { const f = obj[name]; if (typeof f === 'function') f.apply(obj, args); }; }
+      else if (a && typeof b === 'string') {
+        const obj = a; const name = b; ms = rest[0]; args = rest.slice(1);
+        // a game fix may ask for a named method to run several times per tick (avm.intervalRepeat)
+        const n = avm.intervalRepeat ? avm.intervalRepeat(name) || 1 : 1;
+        fn = () => { for (let i = 0; i < n; i++) { const f = obj[name]; if (typeof f === 'function') f.apply(obj, args); } };
+      }
       else return undefined;
       const id = avm.nextInterval++;
       const h = setInterval(() => avm.runCallback(fn), Math.max(+ms || 0, MIN_INTERVAL));
@@ -216,7 +228,9 @@ export class AVM {
         if (k in t) return t[k];
         if (k in g) return g[k];
         if (k in builtins) return builtins[k];
-        if (k in globalThis) return globalThis[k];
+        // only the ECMAScript globals: a name the movie never defines must stay undefined, not
+        // turn into a browser global (the volume slider's startDrag(..., top, ...) got window.top)
+        if (JS_GLOBALS.has(k)) return globalThis[k];
         return undefined;
       },
       set(t, k, v) { t[k] = v; return true; },

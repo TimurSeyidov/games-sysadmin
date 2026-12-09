@@ -1,3 +1,5 @@
+import { installEnding } from './ending.js';
+import { installSoundPref } from './sound-pref.js';
 // Additions and small fixes on top of the original console logic.
 import { readFile, resolve } from './fs.js';
 
@@ -181,8 +183,67 @@ function installClearKeys(player, classes) {
   }, { capture: true });
 }
 
+// Dialog lines are typed by setInterval(this, "LetterByLetter", 1), one letter per call. Timers here
+// fire every 15 ms at most (see avm.js), about 65 letters a second, which reads slow: three letters
+// per tick make it about 200. A click or Space still shows the whole line at once.
+const LETTERS_PER_TICK = 3;
+function speedUpTyping(player) {
+  player.avm.intervalRepeat = (name) => (name === 'LetterByLetter' ? LETTERS_PER_TICK : 1);
+}
+
+// The handwritten "Закрыть" under the network schema (clip 700, used by every schema screen) is a
+// movie clip with on(release): Flash takes its clicks only on the thin pen strokes, so it is hard
+// to hit. Take them anywhere in the label's box.
+const CLOSE_LABEL = 700;
+
+// The girls test (root frame 27): the number badges s0..s7 are timeline clips of frame 27 only,
+// so the right answer (frame 29, "Да! Ты настоящий сисадмин") wipes them while the girls (attached
+// clips) stay, which looks like the order was reset. Detach the badges from the timeline on frame
+// 27 so that they stay on frame 29, and remove them on any other frame.
+const GIRLS_FRAME = 27, GIRLS_OK_FRAME = 29, BADGES = 8, BADGE_DEPTH = 500;
+function keepGirlBadges(player) {
+  let kept = [];
+  const prev = player.hooks.afterTick;
+  player.hooks.afterTick = (p) => {
+    if (prev) prev(p);
+    const root = p.root.$self;
+    const f = p.root.$raw.$frame;
+    if (f === GIRLS_FRAME) {
+      for (let i = 0; i < BADGES; i++) {
+        const b = root['s' + i];
+        if (b && b.$raw.$timeline) {
+          b.swapDepths(BADGE_DEPTH + i);
+          kept.push(b);
+        }
+      }
+    } else if (f !== GIRLS_OK_FRAME && kept.length) {
+      for (const b of kept) b.removeMovieClip();
+      kept = [];
+    }
+  };
+}
+
+// Root frame 1 is the original preloader ("100%, обожди немного, друг"): it waits for the SWF to
+// download and plays a short animation. Here every file is already loaded behind our own loader,
+// so it is only a pause showing 100%: go straight on to the title screen.
+function skipPreloader(player) {
+  const prev = player.hooks.afterTick;
+  let done = false;
+  player.hooks.afterTick = (p) => {
+    if (prev) prev(p);
+    if (done) return;
+    done = true;
+    if (p.root.$raw.$frame === 1) p.root.$self.gotoAndStop(2);
+  };
+}
+
 export function installFixes(classes, player) {
   installCommands(classes);
+  if (player && player.assets) installEnding(player);
+  if (player && player.hooks) installSoundPref(player);
+  if (player && player.avm) speedUpTyping(player);
   if (player) installClearKeys(player, classes);
   if (player && player.movie) muteJournalOpening(player.movie);
+  if (player && player.hitByBounds) player.hitByBounds.add(CLOSE_LABEL);
+  if (player && player.hooks) { keepGirlBadges(player); skipPreloader(player); }
 }
