@@ -176,6 +176,8 @@ export class MovieClip extends DisplayObject {
     this.$byName = new Map();
     this.$tl = new Map(); // timeline state: depth -> placement entry
     this.$detached = new Set();
+    // detached slots whose clip is gone: freed once that placement is over (see $reconcile)
+    this.$detachedGone = new Set();
     this.$graphics = null;
     this.$mask = null; // display object used as mask for this clip (setMask)
     this.$maskOf = null;
@@ -218,6 +220,11 @@ export class MovieClip extends DisplayObject {
       this.$byName.delete(child.$name);
       const other = this.$children.find((c) => c.$name === child.$name);
       if (other) this.$byName.set(child.$name, other);
+    }
+    if (child.$detachedKey) {
+      this.$detachedGone.add(child.$detachedKey);
+      child.$detachedKey = null;
+      this.$freeDetached(this.$tl);
     }
     child.$unload();
     child.$parent = null;
@@ -329,9 +336,25 @@ export class MovieClip extends DisplayObject {
     this.$init();
   }
 
+  // A clip that swapDepths took off the timeline and that was then removed frees its slot, as in
+  // Flash, once the timeline is past that placement (or already was when it was removed): the
+  // next time the playhead comes to it a new instance is placed (e.g. the "Задание провалено"
+  // panel on a second failed girls test).
+  $freeDetached(state) {
+    for (const key of this.$detachedGone) {
+      const [d, pf] = key.split(':').map(Number);
+      const ent = state.get(d);
+      if (!ent || ent.pf !== pf) {
+        this.$detached.delete(key);
+        this.$detachedGone.delete(key);
+      }
+    }
+  }
+
   $reconcile(state) {
     const created = [];
     const owner = this.$id;
+    this.$freeDetached(state);
     // remove timeline children no longer valid
     for (const child of this.$children.slice()) {
       if (!child.$timeline) continue;
@@ -407,13 +430,15 @@ export class MovieClip extends DisplayObject {
     if (other === this) return;
     const myDepth = this.$depth;
     if (this.$timeline) {
-      p.$detached.add((myDepth - TIMELINE_DEPTH_OFFSET) + ':' + this.$placeFrame);
+      this.$detachedKey = (myDepth - TIMELINE_DEPTH_OFFSET) + ':' + this.$placeFrame;
+      p.$detached.add(this.$detachedKey);
       this.$timeline = false;
     }
     this.$depth = depth;
     if (other) {
       if (other.$timeline) {
-        p.$detached.add((other.$depth - TIMELINE_DEPTH_OFFSET) + ':' + other.$placeFrame);
+        other.$detachedKey = (other.$depth - TIMELINE_DEPTH_OFFSET) + ':' + other.$placeFrame;
+        p.$detached.add(other.$detachedKey);
         other.$timeline = false;
       }
       other.$depth = myDepth;
